@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { createReadStream, readFileSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -72,13 +72,13 @@ const fakeSalt = randomBytes(16).toString('hex');
 const fakeHash = randomBytes(32);
 
 function credentials(data, registering) {
-  const login = typeof data.login === 'string' ? data.login.trim().toLowerCase() : '';
+  const login = typeof data.login === 'string' ? data.login.trim() : '';
   const password = typeof data.password === 'string' ? data.password : '';
-  if (!/^[a-z0-9_]{3,24}$/.test(login) || !password.length || password.length > 128 ||
+  if (!/^[a-zA-Z0-9_]{3,24}$/.test(login) || !password.length || password.length > 128 ||
       (registering && password.length < 12)) {
     throw new Rejected(registering ? 400 : 401, registering ? 'invalid_registration' : 'invalid_credentials');
   }
-  return { login, password };
+  return { login: login.toLowerCase(), password };
 }
 
 function bookField(value, limit) {
@@ -181,13 +181,15 @@ export function createBookshelfServer({ dbPath, origin, webRoot = 'build/web', n
       if (!target.startsWith(`${root}${sep}`)) throw new Rejected(404, 'not_found');
       const type = mime.get(extname(target));
       if (!type) throw new Rejected(404, 'not_found');
-      const info = await stat(target).catch(() => null);
+      const paths = await Promise.all([realpath(root), realpath(target)]).catch(() => null);
+      if (!paths || !paths[1].startsWith(`${paths[0]}${sep}`)) throw new Rejected(404, 'not_found');
+      const info = await stat(paths[1]).catch(() => null);
       if (!info?.isFile()) throw new Rejected(404, 'not_found');
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('Content-Type', type);
       res.setHeader('Content-Length', info.size);
       if (method === 'HEAD') return res.end();
-      return createReadStream(target).on('error', () => res.destroy()).pipe(res);
+      return createReadStream(paths[1]).on('error', () => res.destroy()).pipe(res);
     }
 
     if (method !== 'GET' && req.headers.origin !== base.origin) {
@@ -203,7 +205,7 @@ export function createBookshelfServer({ dbPath, origin, webRoot = 'build/web', n
       const registering = path.endsWith('/register');
       const { login, password } = credentials(await json(req), registering);
       limitLogin(`${peer}:${login}`, now());
-      if (hashing >= 4) throw new Rejected(429, 'too_many_attempts');
+      if (hashing >= 2) throw new Rejected(429, 'too_many_attempts');
       hashing++;
       try {
         let user;

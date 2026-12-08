@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -39,6 +40,7 @@ test('register, validate, sign in, rotate the cookie, and revoke it on logout', 
   const { request, submit } = await fixture(t);
   const pass = password();
   assert.equal((await submit('register', 'reader', 'short')).status, 400);
+  assert.equal((await submit('register', 'Kelvin', pass)).status, 400);
   const signed = await submit('register', 'Reader', pass);
   assert.equal(signed.status, 201);
   assert.equal(signed.data.user.login, 'reader');
@@ -128,4 +130,42 @@ test('books and sessions survive restart; expired sessions are rejected', async 
   assert.deepEqual((await after.request(path, { cookie: user.cookie })).data.books, [added.data]);
   time += 8 * 24 * 60 * 60 * 1000;
   assert.equal((await after.request(path, { cookie: user.cookie })).status, 401);
+});
+
+test('a configured HTTPS origin requires Host and issues a Secure host-only cookie', async t => {
+  const webOrigin = 'https://bookshelf.example';
+  const server = createBookshelfServer({ dbPath: ':memory:', origin: webOrigin });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const payload = JSON.stringify({ login: 'test_reader', password: password() });
+  const register = host => new Promise((resolve, reject) => {
+    const req = httpRequest({ hostname: '127.0.0.1', port: server.address().port,
+      path: '/api/auth/register', method: 'POST', headers: {
+        Host: host, Origin: webOrigin, 'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload),
+      },
+    }, res => { res.resume(); resolve(res); });
+    req.on('error', reject);
+    req.end(payload);
+  });
+  assert.equal((await register('unexpected.example')).statusCode, 400);
+  const response = await register('bookshelf.example');
+  assert.equal(response.statusCode, 201);
+  assert.match(response.headers['set-cookie'][0], /^__Host-bookshelf_session=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=604800; Secure$/);
+  assert.ok(response.headers['strict-transport-security']);
+});
+
+test('only the built web tree is served, including when a symlink points outside it', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'bookshelf-static-'));
+  t.after(() => rm(dir, { recursive: true }));
+  const webRoot = join(dir, 'web');
+  await mkdir(webRoot);
+  await writeFile(join(webRoot, 'version.json'), '{"app":"bookshelf"}');
+  await writeFile(join(dir, 'not-public.json'), '{"data":"test fixture"}');
+  await symlink(join(dir, 'not-public.json'), join(webRoot, 'outside.json'));
+  const { request } = await fixture(t, { webRoot });
+  assert.equal((await request('/version.json')).status, 200);
+  assert.equal((await request('/outside.json')).status, 404);
+  assert.equal((await request('/data/bookshelf.sqlite')).status, 404);
 });

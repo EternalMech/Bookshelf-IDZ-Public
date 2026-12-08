@@ -36,6 +36,10 @@ migrate_working_dir/
 .pub/
 /build/
 /data/
+*.sqlite*
+/e2e/node_modules/
+/e2e/playwright-report/
+/e2e/test-results/
 /coverage/
 
 # Symbolication related
