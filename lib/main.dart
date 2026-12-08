@@ -1,30 +1,29 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:http/http.dart' as http;
 
+import 'data/auth_store.dart';
 import 'data/book_store.dart';
-import 'data/demo_session_store.dart';
+import 'data/bookshelf_api.dart';
 import 'screens/bookshelf_screen.dart';
-import 'screens/demo_sign_in_screen.dart';
+import 'screens/sign_in_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(
-    BookshelfApp(
-      store: PreferencesBookStore(),
-      sessionStore: PreferencesDemoSessionStore(),
-    ),
-  );
+  final api = BookshelfApi(http.Client());
+  runApp(BookshelfApp(authStore: api, booksFor: api.booksFor));
 }
 
 class BookshelfApp extends StatefulWidget {
   const BookshelfApp({
     super.key,
-    required this.store,
-    required this.sessionStore,
+    required this.authStore,
+    required this.booksFor,
   });
-  final BookStore store;
-  final DemoSessionStore sessionStore;
+  final AuthStore authStore;
+  final BookStore Function(Account account, void Function() onSessionLost)
+  booksFor;
 
   @override
   State<BookshelfApp> createState() => _BookshelfAppState();
@@ -32,13 +31,14 @@ class BookshelfApp extends StatefulWidget {
 
 class _BookshelfAppState extends State<BookshelfApp> {
   late final SemanticsHandle _semantics;
-  late Future<bool> _storedSession;
+  late Future<Account?> _storedSession;
+  int _revision = 0;
 
   @override
   void initState() {
     super.initState();
     _semantics = SemanticsBinding.instance.ensureSemantics();
-    _storedSession = widget.sessionStore.load();
+    _storedSession = widget.authStore.currentAccount();
   }
 
   @override
@@ -47,17 +47,29 @@ class _BookshelfAppState extends State<BookshelfApp> {
     super.dispose();
   }
 
-  Future<void> _setSignedIn(bool signedIn) async {
-    await widget.sessionStore.save(signedIn);
+  void _showAccount(Account? account) {
     if (!mounted) return;
     setState(() {
-      _storedSession = SynchronousFuture(signedIn);
+      _revision++;
+      _storedSession = SynchronousFuture(account);
     });
   }
 
+  Future<void> _signOut(Account account) async {
+    try {
+      await widget.authStore.signOut(account);
+    } on ApiFailure catch (error) {
+      if (error.code != 'session_required') rethrow;
+      if (mounted) _retrySessionLoad();
+      return;
+    }
+    _showAccount(null);
+  }
+
   void _retrySessionLoad() {
-    final session = widget.sessionStore.load();
+    final session = widget.authStore.currentAccount();
     setState(() {
+      _revision++;
       _storedSession = session;
     });
   }
@@ -126,7 +138,7 @@ class _BookshelfAppState extends State<BookshelfApp> {
         behavior: SnackBarBehavior.floating,
       ),
     ),
-    home: FutureBuilder<bool>(
+    home: FutureBuilder<Account?>(
       future: _storedSession,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
@@ -145,8 +157,7 @@ class _BookshelfAppState extends State<BookshelfApp> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text(
-                      'Не удалось проверить вход. Проверьте, что браузер '
-                      'разрешает локальное хранение.',
+                      'Не удалось связаться с сервером. Попробуйте ещё раз.',
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 12),
@@ -160,13 +171,33 @@ class _BookshelfAppState extends State<BookshelfApp> {
             ),
           );
         }
-        if (snapshot.data == true) {
-          return BookshelfScreen(
-            store: widget.store,
-            onSignOut: () => _setSignedIn(false),
+        final account = snapshot.data;
+        if (account != null) {
+          final revision = _revision;
+          return Navigator(
+            key: ValueKey((account.id, revision)),
+            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => BookshelfScreen(
+                login: account.login,
+                store: widget.booksFor(account, () {
+                  if (mounted && revision == _revision) _retrySessionLoad();
+                }),
+                onSignOut: () => _signOut(account),
+              ),
+            ),
           );
         }
-        return DemoSignInScreen(onSignIn: () => _setSignedIn(true));
+        return SignInScreen(
+          onSubmit: (login, password, register) async {
+            final account = await widget.authStore.signIn(
+              login,
+              password,
+              register: register,
+            );
+            _showAccount(account);
+          },
+        );
       },
     ),
   );

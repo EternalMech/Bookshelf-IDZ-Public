@@ -36,10 +36,7 @@ class BookshelfController extends ChangeNotifier {
     loadFailed = false;
     _notify();
     try {
-      final saved = await store.load();
-      final initial = saved ?? exampleBooks();
-      if (saved == null) await store.save(initial);
-      _books = initial;
+      _books = await store.load();
     } catch (_) {
       loadFailed = true;
     } finally {
@@ -66,33 +63,29 @@ class BookshelfController extends ChangeNotifier {
 
   Future<bool> addBook(String title, String author) async {
     if (title.trim().isEmpty || author.trim().isEmpty) return false;
-    final book = Book(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
-      title: title.trim(),
-      author: author.trim(),
-      status: ReadingStatus.planned,
-      createdAt: DateTime.now(),
-      palette: _books.length % 6,
+    final success = await _commit(
+      () async => [await store.add(title.trim(), author.trim()), ..._books],
     );
-    final success = await _commit([book, ..._books]);
     if (success) clearFilters();
     return success;
   }
 
   Future<bool> changeStatus(Book book, ReadingStatus status) => _commit(
-    _books
-        .map((item) => item.id == book.id ? item.withStatus(status) : item)
-        .toList(),
+    () async {
+      final updated = await store.changeStatus(book.id, status);
+      return _books.map((item) => item.id == book.id ? updated : item).toList();
+    },
   );
-  Future<bool> deleteBook(Book book) =>
-      _commit(_books.where((item) => item.id != book.id).toList());
-  Future<bool> _commit(List<Book> next) async {
+  Future<bool> deleteBook(Book book) => _commit(() async {
+    await store.delete(book.id);
+    return _books.where((item) => item.id != book.id).toList();
+  });
+  Future<bool> _commit(Future<List<Book>> Function() save) async {
     if (saving || loading || loadFailed) return false;
     saving = true;
     _notify();
     try {
-      await store.save(next);
-      _books = next;
+      _books = await save();
       return true;
     } catch (_) {
       return false;

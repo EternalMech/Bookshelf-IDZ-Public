@@ -1,45 +1,84 @@
+import 'package:bookshelf_idz/data/auth_store.dart';
 import 'package:bookshelf_idz/data/book_store.dart';
-import 'package:bookshelf_idz/data/demo_session_store.dart';
 import 'package:bookshelf_idz/models/book.dart';
 
 class MemoryBookStore implements BookStore {
-  MemoryBookStore([this.value]);
-  List<Book>? value;
+  MemoryBookStore([List<Book>? value]) : value = List.of(value ?? []);
+  final List<Book> value;
   bool failSave = false;
   bool failLoad = false;
   int writes = 0;
   @override
-  Future<List<Book>?> load() async {
+  Future<List<Book>> load() async {
     if (failLoad) throw const FormatException('Invalid stored data');
-    return value == null ? null : List.of(value!);
+    return List.of(value);
+  }
+
+  void _beforeSave() {
+    if (failSave) throw StateError('Storage unavailable');
+    writes++;
   }
 
   @override
-  Future<void> save(List<Book> books) async {
-    if (failSave) throw StateError('Storage unavailable');
-    value = List.of(books);
-    writes++;
+  Future<Book> add(String title, String author) async {
+    _beforeSave();
+    final book = Book(
+      id: '$writes',
+      title: title,
+      author: author,
+      status: ReadingStatus.planned,
+      createdAt: DateTime(2026, 12, 8),
+    );
+    value.insert(0, book);
+    return book;
+  }
+
+  @override
+  Future<Book> changeStatus(String id, ReadingStatus status) async {
+    _beforeSave();
+    final i = value.indexWhere((book) => book.id == id);
+    return value[i] = value[i].withStatus(status);
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    _beforeSave();
+    value.removeWhere((book) => book.id == id);
   }
 }
 
-class MemoryDemoSessionStore implements DemoSessionStore {
-  MemoryDemoSessionStore({this.signedIn = false});
+const reader = Account(id: 'test-reader', login: 'reader');
 
-  bool signedIn;
+class MemoryAuthStore implements AuthStore {
+  MemoryAuthStore([this.account]);
+
+  Account? account;
   bool failLoad = false;
-  bool failSave = false;
-  int writes = 0;
+  bool failSignOut = false;
+  int attempts = 0;
 
   @override
-  Future<bool> load() async {
-    if (failLoad) throw StateError('Storage unavailable');
-    return signedIn;
+  Future<Account?> currentAccount() async {
+    if (failLoad) throw StateError('Server unavailable');
+    return account;
   }
 
   @override
-  Future<void> save(bool signedIn) async {
-    if (failSave) throw StateError('Storage unavailable');
-    this.signedIn = signedIn;
-    writes++;
+  Future<Account> signIn(
+    String login,
+    String password, {
+    required bool register,
+  }) async {
+    attempts++;
+    if (password != 'example-password' && !register) {
+      throw const ApiFailure('invalid_credentials');
+    }
+    return account = Account(id: login, login: login);
+  }
+
+  @override
+  Future<void> signOut(Account account) async {
+    if (failSignOut) throw StateError('Server unavailable');
+    this.account = null;
   }
 }

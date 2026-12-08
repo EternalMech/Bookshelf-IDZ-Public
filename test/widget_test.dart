@@ -14,8 +14,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       BookshelfApp(
-        store: MemoryBookStore(exampleBooks()),
-        sessionStore: MemoryDemoSessionStore(signedIn: true),
+        booksFor: (_, _) => MemoryBookStore(exampleBooks()),
+        authStore: MemoryAuthStore(reader),
       ),
     );
     await tester.pumpAndSettle();
@@ -25,8 +25,8 @@ void main() {
     final store = MemoryBookStore([]);
     await tester.pumpWidget(
       BookshelfApp(
-        store: store,
-        sessionStore: MemoryDemoSessionStore(signedIn: true),
+        booksFor: (_, _) => store,
+        authStore: MemoryAuthStore(reader),
       ),
     );
     await tester.pumpAndSettle();
@@ -41,7 +41,7 @@ void main() {
     await tester.tap(find.text('На полку'));
     await tester.pumpAndSettle();
     expect(find.text('Книга добавлена на полку'), findsOneWidget);
-    expect(store.value!.single.title, 'Дюна');
+    expect(store.value.single.title, 'Дюна');
     expect(tester.takeException(), isNull);
   });
 
@@ -54,8 +54,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       BookshelfApp(
-        store: MemoryBookStore(exampleBooks()),
-        sessionStore: MemoryDemoSessionStore(signedIn: true),
+        booksFor: (_, _) => MemoryBookStore(exampleBooks()),
+        authStore: MemoryAuthStore(reader),
       ),
     );
     await tester.pumpAndSettle();

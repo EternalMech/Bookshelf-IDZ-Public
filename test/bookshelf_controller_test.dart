@@ -10,14 +10,12 @@ void main() {
     expect(Book.fromJson(book.toJson()).toJson(), book.toJson());
   });
 
-  test('first launch seeds examples only once', () async {
+  test('a new account starts with an empty shelf', () async {
     final store = MemoryBookStore();
     final controller = BookshelfController(store);
     await controller.initialize();
-    expect(controller.books.length, 6);
-    expect(store.writes, 1);
-    await controller.initialize();
-    expect(store.writes, 1);
+    expect(controller.books, isEmpty);
+    expect(store.writes, 0);
     controller.dispose();
   });
 
@@ -66,7 +64,7 @@ void main() {
       controller.books.single,
       ReadingStatus.finished,
     );
-    expect(store.value!.single.status, ReadingStatus.finished);
+    expect(store.value.single.status, ReadingStatus.finished);
     await controller.deleteBook(controller.books.single);
     await controller.initialize();
     expect(controller.books, isEmpty);
@@ -93,7 +91,7 @@ void main() {
     controller.dispose();
   });
 
-  test('corrupt storage is not overwritten with demo data', () async {
+  test('failure to load does not update the server', () async {
     final store = MemoryBookStore()..failLoad = true;
     final controller = BookshelfController(store);
     await controller.initialize();

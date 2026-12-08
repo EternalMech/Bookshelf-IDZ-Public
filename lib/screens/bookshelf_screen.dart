@@ -14,9 +14,11 @@ class BookshelfScreen extends StatefulWidget {
     super.key,
     required this.store,
     required this.onSignOut,
+    required this.login,
   });
   final BookStore store;
   final Future<void> Function() onSignOut;
+  final String login;
   @override
   State<BookshelfScreen> createState() => _BookshelfScreenState();
 }
@@ -58,6 +60,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> {
   Future<void> addBook() async {
     final added = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       barrierDismissible: false,
       builder: (_) => _AddBookDialog(onSave: controller.addBook),
     );
@@ -85,6 +88,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> {
   Future<void> deleteBook(Book book) async {
     final confirmed = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (context) => AlertDialog(
         title: const Text('Убрать книгу с полки?'),
         content: Text('«${book.title}» будет удалена из вашего списка.'),
@@ -272,7 +276,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> {
           ),
           if (wide || controller.saving) ...[
             Text(
-              controller.saving ? 'Сохраняем…' : 'На этом устройстве',
+              controller.saving ? 'Сохраняем…' : widget.login,
               style: const TextStyle(fontSize: 11, color: muted),
             ),
             const SizedBox(width: 12),
@@ -302,7 +306,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> {
         child: _EmptyState(
           title: 'Не удалось открыть полку',
           description:
-              'Хранилище недоступно или данные повреждены. Мы не будем их перезаписывать.',
+              'Сервер пока недоступен. Попробуйте загрузить полку ещё раз.',
           icon: Icons.cloud_off_rounded,
           action: 'Повторить',
           onAction: controller.initialize,
@@ -459,7 +463,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> {
             SizedBox(width: 6),
             Flexible(
               child: Text(
-                'Полка сохранится в этом браузере даже после выхода.',
+                'Книги доступны только в вашем аккаунте.',
                 style: TextStyle(fontSize: 11, color: muted),
                 textAlign: TextAlign.center,
               ),
