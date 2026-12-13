@@ -1,4 +1,4 @@
-name: Проверка и сборка
+name: Проверка, сборка и публикация
 
 on:
   push:
@@ -12,10 +12,13 @@ permissions:
 
 concurrency:
   group: bookshelf-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
+    outputs:
+      artifact: ${{ steps.build.outputs.artifact-id }}
+      digest: ${{ steps.build.outputs.artifact-digest }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -46,6 +49,9 @@ jobs:
       - name: Проверить API и изоляцию аккаунтов
         run: node --test server/app.test.mjs
 
+      - name: Проверить установку и откат версии
+        run: python3 -m unittest discover -s deploy
+
       - name: Собрать Flutter Web
         run: flutter build web --no-pub --no-web-resources-cdn
 
@@ -57,6 +63,7 @@ jobs:
           npm test
 
       - name: Сохранить только проверенную сборку
+        id: build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bookshelf-build-${{ github.sha }}
@@ -67,3 +74,57 @@ jobs:
             server/app.mjs
             server/schema.sql
             server/start.mjs
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'EternalMech/Bookshelf-IDZ-Public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: alwaysdata
+      url: https://mezhdu-strok-idz.alwaysdata.net/
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Скачать и сверить артефакт этого запуска
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.check.outputs.artifact }}
+          DIGEST: ${{ needs.check.outputs.digest }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > build.zip
+          echo "${DIGEST#sha256:}  build.zip" | sha256sum --check
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+
+      - name: Опубликовать на alwaysdata и проверить HTTPS
+        env:
+          DEPLOY_KEY: ${{ secrets.ALWAYS_DATA_DEPLOY_KEY }}
+          SITE: https://mezhdu-strok-idz.alwaysdata.net
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/alwaysdata_key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          unset DEPLOY_KEY
+          echo 'ssh-mezhdu-strok-idz.alwaysdata.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILFC808n0lKFAA1QsutTFWO+pNyuUo7I1FlCqLn60uO2' > known_hosts
+          publish() {
+            ssh -T -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$PWD/known_hosts" \
+              mezhdu-strok-idz@ssh-mezhdu-strok-idz.alwaysdata.net "$1 $GITHUB_SHA $GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          }
+          publish deploy < build.zip
+          for attempt in {1..15}; do
+            if curl -fsS --max-time 5 "$SITE/deployment.json?run=$GITHUB_RUN_ID" | jq -e --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" '.sha == $sha and .run == $run' &&
+               curl -fsS --max-time 5 "$SITE/api/health" | jq -e '.ok == true' &&
+               curl -fsS --max-time 5 "$SITE/" | grep -q 'flutter_bootstrap.js'; then
+              echo "Опубликован $GITHUB_SHA: $SITE"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Сайт не подтвердил версию, запрашиваем откат"
+          publish rollback < /dev/null
+          exit 1
