@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'data/auth_store.dart';
 import 'data/book_store.dart';
 import 'data/bookshelf_api.dart';
+import 'reading_theme.dart';
 import 'screens/bookshelf_screen.dart';
 import 'screens/sign_in_screen.dart';
 
@@ -78,66 +79,7 @@ class _BookshelfAppState extends State<BookshelfApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Между строк — книжная полка',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      scaffoldBackgroundColor: const Color(0xFFF8F7F3),
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF34594A),
-        primary: const Color(0xFF34594A),
-        surface: const Color(0xFFF8F7F3),
-      ),
-      textTheme: const TextTheme(
-        headlineLarge: TextStyle(
-          fontSize: 36,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -1.3,
-          color: Color(0xFF273C33),
-        ),
-        headlineSmall: TextStyle(
-          fontSize: 24,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFF273C33),
-        ),
-        titleLarge: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFF273C33),
-        ),
-        titleMedium: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          color: Color(0xFF273C33),
-        ),
-        bodyMedium: TextStyle(fontSize: 14, color: Color(0xFF68746C)),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE4E7E0)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE4E7E0)),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 16,
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 19),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      ),
-      snackBarTheme: const SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-      ),
-    ),
+    theme: readingTheme(),
     home: FutureBuilder<Account?>(
       future: _storedSession,
       builder: (context, snapshot) {

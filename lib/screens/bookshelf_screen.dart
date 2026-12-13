@@ -4,10 +4,9 @@ import '../bookshelf_controller.dart';
 import '../data/book_store.dart';
 import '../models/book.dart';
 
-const ink = Color(0xFF273C33);
-const green = Color(0xFF34594A);
-const muted = Color(0xFF788179);
-const line = Color(0xFFE4E7E0);
+import '../lakeside.dart';
+import '../reading_theme.dart';
+import 'shelf_cover.dart';
 
 class BookshelfScreen extends StatefulWidget {
   const BookshelfScreen({
@@ -118,673 +117,503 @@ class _BookshelfScreenState extends State<BookshelfScreen> {
     );
   }
 
+  bool _list = false;
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
       child: ListenableBuilder(
         listenable: controller,
         builder: (context, _) => LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 1000;
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (wide) _sidebar(compact: constraints.maxHeight < 760),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1180),
-                        child: Padding(
-                          padding: EdgeInsets.all(
-                            constraints.maxWidth < 600 ? 20 : 36,
-                          ),
-                          child: _content(context, wide),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+          builder: (context, box) {
+            final compact = box.maxWidth < 890;
+            final visible = controller.visibleBooks;
+            final gutter = compact ? 18.0 : 40.0;
+            final inset = ((box.maxWidth - 1200) / 2).clamp(
+              gutter,
+              double.infinity,
             );
-          },
-        ),
-      ),
-    ),
-  );
-
-  Widget _sidebar({required bool compact}) => Container(
-    width: 220,
-    padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
-    decoration: const BoxDecoration(
-      color: Color(0xFFF1F2EB),
-      border: Border(right: BorderSide(color: line)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _Brand(),
-        const SizedBox(height: 52),
-        const Text(
-          'БИБЛИОТЕКА',
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: muted,
-            letterSpacing: 1.8,
-          ),
-        ),
-        const SizedBox(height: 14),
-        _nav(null, Icons.grid_view_rounded, 'Вся полка'),
-        _nav(
-          ReadingStatus.planned,
-          Icons.bookmark_border_rounded,
-          'Хочу прочитать',
-        ),
-        _nav(ReadingStatus.reading, Icons.menu_book_rounded, 'Читаю сейчас'),
-        _nav(ReadingStatus.finished, Icons.task_alt_rounded, 'Прочитано'),
-        const Spacer(),
-        if (!compact)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE5E9DE),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.lightbulb_outline_rounded, color: green, size: 21),
-                SizedBox(height: 10),
-                Text(
-                  'По одной странице',
-                  style: TextStyle(color: ink, fontWeight: FontWeight.w700),
-                ),
-                SizedBox(height: 6),
-                Text(
-                  'Большие истории начинаются с маленькой привычки.',
-                  style: TextStyle(fontSize: 12, color: muted, height: 1.6),
-                ),
-              ],
-            ),
-          ),
-        const SizedBox(height: 24),
-        const Text(
-          'Личная полка · учебный прототип',
-          style: TextStyle(fontSize: 10, color: muted),
-        ),
-      ],
-    ),
-  );
-
-  Widget _nav(ReadingStatus? status, IconData icon, String label) {
-    final selected = controller.filter == status;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
-      child: Material(
-        color: selected ? green : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => controller.setFilter(status),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            child: Row(
-              children: [
-                Icon(icon, size: 18, color: selected ? Colors.white : muted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: selected ? Colors.white : ink,
+            final space = box.maxWidth - inset * 2;
+            final columns = space >= 1080
+                ? 4
+                : space >= 790
+                ? 3
+                : space >= 490
+                ? 2
+                : 1;
+            final asList = _list || columns == 1;
+            final error = controller.loadFailed;
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: inset,
+                      vertical: compact ? 13 : 18,
                     ),
-                  ),
-                ),
-                Text(
-                  '${status == null ? controller.books.length : controller.count(status)}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: selected ? Colors.white70 : muted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _content(BuildContext context, bool wide) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
-        children: [
-          Expanded(
-            child: !wide
-                ? const _Brand()
-                : const Text(
-                    'ЛИЧНАЯ БИБЛИОТЕКА',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: muted,
-                      letterSpacing: 2,
+                    decoration: const BoxDecoration(
+                      border: Border(bottom: BorderSide(color: line)),
                     ),
-                  ),
-          ),
-          if (wide || controller.saving) ...[
-            Text(
-              controller.saving ? 'Сохраняем…' : widget.login,
-              style: const TextStyle(fontSize: 11, color: muted),
-            ),
-            const SizedBox(width: 12),
-          ],
-          TextButton.icon(
-            onPressed: _signingOut || controller.saving ? null : _signOut,
-            icon: const Icon(Icons.logout_rounded, size: 18),
-            label: Text(_signingOut ? 'Выходим…' : 'Выйти'),
-          ),
-        ],
-      ),
-      const SizedBox(height: 24),
-      _booksContent(context),
-    ],
-  );
-
-  Widget _booksContent(BuildContext context) {
-    if (controller.loading) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 160),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-    if (controller.loadFailed) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 120),
-        child: _EmptyState(
-          title: 'Не удалось открыть полку',
-          description:
-              'Сервер пока недоступен. Попробуйте загрузить полку ещё раз.',
-          icon: Icons.cloud_off_rounded,
-          action: 'Повторить',
-          onAction: controller.initialize,
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Моя книжная полка',
-          style: Theme.of(context).textTheme.headlineLarge,
-        ),
-        const SizedBox(height: 10),
-        const Text(
-          'Сохраняйте истории, к которым хочется вернуться.',
-          style: TextStyle(color: muted, fontSize: 14, height: 1.5),
-        ),
-        const SizedBox(height: 28),
-        Row(
-          children: [
-            Expanded(
-              child: _Stat(
-                label: 'Всего книг',
-                value: controller.books.length,
-                icon: Icons.auto_stories_outlined,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _Stat(
-                label: 'Сейчас читаю',
-                value: controller.count(ReadingStatus.reading),
-                icon: Icons.menu_book_outlined,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _Stat(
-                label: 'Прочитано',
-                value: controller.count(ReadingStatus.finished),
-                icon: Icons.task_alt_rounded,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 32),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final field = TextField(
-              controller: search,
-              onChanged: controller.setSearch,
-              decoration: InputDecoration(
-                hintText: 'Название книги или автор',
-                prefixIcon: const Icon(Icons.search_rounded, size: 21),
-                suffixIcon: search.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Очистить поиск',
-                        onPressed: () {
-                          search.clear();
-                          controller.setSearch('');
-                        },
-                        icon: const Icon(Icons.close, size: 18),
-                      ),
-              ),
-            );
-            final button = FilledButton.icon(
-              onPressed: controller.saving ? null : addBook,
-              icon: const Icon(Icons.add, size: 19),
-              label: const Text('Добавить книгу'),
-            );
-            if (constraints.maxWidth < 570) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [field, const SizedBox(height: 12), button],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: field),
-                const SizedBox(width: 16),
-                button,
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 22),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _filterChip(null, 'Все книги', controller.books.length),
-            ...ReadingStatus.values.map(
-              (status) =>
-                  _filterChip(status, status.label, controller.count(status)),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        if (controller.visibleBooks.isEmpty)
-          _EmptyState(
-            title: controller.books.isEmpty
-                ? 'Ваша история начинается здесь'
-                : 'Книги не найдены',
-            description: controller.books.isEmpty
-                ? 'Добавьте первую книгу — и сохраните место для новых историй.'
-                : 'Попробуйте другой запрос или выберите все книги.',
-            icon: Icons.auto_stories_outlined,
-            action: controller.books.isEmpty
-                ? 'Добавить первую книгу'
-                : 'Сбросить фильтры',
-            onAction: () {
-              if (controller.books.isEmpty) {
-                addBook();
-              } else {
-                search.clear();
-                controller.clearFilters();
-              }
-            },
-          )
-        else
-          LayoutBuilder(
-            builder: (context, constraints) => GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: constraints.maxWidth >= 820
-                    ? 3
-                    : constraints.maxWidth >= 530
-                    ? 2
-                    : 1,
-                mainAxisExtent: 360,
-                crossAxisSpacing: 20,
-                mainAxisSpacing: 20,
-              ),
-              itemCount: controller.visibleBooks.length,
-              itemBuilder: (context, i) {
-                final book = controller.visibleBooks[i];
-                return _BookCard(
-                  book: book,
-                  busy: controller.saving,
-                  onStatus: (status) => changeStatus(book, status),
-                  onDelete: () => deleteBook(book),
-                );
-              },
-            ),
-          ),
-        const SizedBox(height: 26),
-        const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.lock_outline_rounded, color: muted, size: 13),
-            SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                'Книги доступны только в вашем аккаунте.',
-                style: TextStyle(fontSize: 11, color: muted),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-      ],
-    );
-  }
-
-  Widget _filterChip(ReadingStatus? status, String label, int count) =>
-      ChoiceChip(
-        selected: controller.filter == status,
-        onSelected: (_) => controller.setFilter(status),
-        showCheckmark: false,
-        label: Text('$label  $count'),
-        labelStyle: TextStyle(
-          fontSize: 12,
-          color: controller.filter == status ? Colors.white : muted,
-        ),
-        selectedColor: green,
-        backgroundColor: Colors.transparent,
-        side: BorderSide(color: controller.filter == status ? green : line),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      );
-}
-
-class _Brand extends StatelessWidget {
-  const _Brand();
-  @override
-  Widget build(BuildContext context) => const Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(Icons.auto_stories_rounded, color: green, size: 25),
-      SizedBox(width: 10),
-      Flexible(
-        child: Text(
-          'между строк',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: ink,
-            fontWeight: FontWeight.w800,
-            fontSize: 17,
-            letterSpacing: -.6,
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value, required this.icon});
-  final String label;
-  final int value;
-  final IconData icon;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: line),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 17, color: muted),
-            const Spacer(),
-            Text(
-              '$value',
-              style: const TextStyle(
-                fontSize: 25,
-                fontWeight: FontWeight.w700,
-                color: ink,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          label,
-          maxLines: 2,
-          style: const TextStyle(fontSize: 11, color: muted),
-        ),
-      ],
-    ),
-  );
-}
-
-const _palettes = [
-  (Color(0xFFE7E9C9), Color(0xFF485B34)),
-  (Color(0xFFE4CCB1), Color(0xFF6B4938)),
-  (Color(0xFFD8E1DC), Color(0xFF34594A)),
-  (Color(0xFFDCD7EB), Color(0xFF615678)),
-  (Color(0xFFF0D9CD), Color(0xFF915C4B)),
-  (Color(0xFFEBDFAF), Color(0xFF76632F)),
-];
-
-class _BookCard extends StatelessWidget {
-  const _BookCard({
-    required this.book,
-    required this.busy,
-    required this.onStatus,
-    required this.onDelete,
-  });
-  final Book book;
-  final bool busy;
-  final ValueChanged<ReadingStatus> onStatus;
-  final VoidCallback onDelete;
-  @override
-  Widget build(BuildContext context) {
-    final palette = _palettes[book.palette.abs() % _palettes.length];
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ExcludeSemantics(
-            child: Container(
-              height: 170,
-              width: double.infinity,
-              color: palette.$1,
-              child: Stack(
-                children: [
-                  Positioned(
-                    right: -22,
-                    bottom: -55,
-                    child: Container(
-                      width: 175,
-                      height: 175,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: palette.$2.withValues(alpha: .13),
-                          width: 27,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 12,
-                    top: 0,
-                    bottom: 0,
-                    child: Container(
-                      width: 2,
-                      color: palette.$2.withValues(alpha: .15),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(26, 20, 22, 18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Text(
-                          'МЕЖДУ СТРОК',
-                          style: TextStyle(
-                            fontSize: 8,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 2.1,
-                            color: palette.$2,
+                        const Expanded(flex: 2, child: Wordmark()),
+                        if (!compact) ...[
+                          SizedBox(
+                            width: (space * .31).clamp(218.0, 340.0),
+                            child: _searchField(),
                           ),
-                        ),
-                        const SizedBox(height: 13),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
+                          const Spacer(),
+                          CircleAvatar(
+                            backgroundColor: const Color(0xffe6e9d8),
+                            radius: 18,
                             child: Text(
-                              book.title,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 25,
-                                fontWeight: FontWeight.w700,
-                                color: palette.$2,
-                                height: 1.08,
-                                letterSpacing: -.7,
-                              ),
+                              widget.login.substring(0, 1).toUpperCase(),
+                              style: serif(18, color: green),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          book.author.toUpperCase(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 8,
-                            letterSpacing: 1.3,
-                            color: palette.$2,
+                          const SizedBox(width: 10),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: space * .14),
+                            child: Text(
+                              controller.saving ? 'Сохраняем…' : widget.login,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14, color: ink),
+                            ),
                           ),
+                          const SizedBox(width: 12),
+                          const SizedBox(
+                            height: 22,
+                            child: VerticalDivider(color: line),
+                          ),
+                        ],
+                        TextButton.icon(
+                          onPressed: _signingOut || controller.saving
+                              ? null
+                              : _signOut,
+                          icon: const Icon(Icons.logout_rounded, size: 17),
+                          label: Text(_signingOut ? 'Выходим…' : 'Выйти'),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 15, 10, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: book.status == ReadingStatus.reading
-                              ? const Color(0xFFFFF1D5)
-                              : const Color(0xFFEDF1E9),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          book.status.label,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: book.status == ReadingStatus.reading
-                                ? const Color(0xFF946922)
-                                : green,
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      PopupMenuButton<String>(
-                        tooltip: 'Действия: ${book.title}',
-                        enabled: !busy,
-                        icon: const Icon(
-                          Icons.more_horiz_rounded,
-                          size: 19,
-                          color: muted,
-                        ),
-                        onSelected: (value) {
-                          if (value == 'delete') {
-                            onDelete();
-                          } else {
-                            onStatus(ReadingStatus.values.byName(value));
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          ...ReadingStatus.values.map(
-                            (status) => PopupMenuItem(
-                              value: status.name,
-                              child: Text(status.label),
-                            ),
-                          ),
-                          const PopupMenuDivider(),
-                          const PopupMenuItem(
-                            value: 'delete',
-                            child: Text('Удалить книгу'),
+                ),
+                if (controller.loading)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (error)
+                  SliverToBoxAdapter(
+                    child: _EmptyState(
+                      title: 'Не удалось открыть полку',
+                      description:
+                          'Сервер пока недоступен. Попробуйте загрузить полку ещё раз.',
+                      icon: Icons.cloud_off_rounded,
+                      action: 'Повторить',
+                      onAction: controller.initialize,
+                    ),
+                  )
+                else ...[
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      inset,
+                      compact ? 20 : 32,
+                      inset,
+                      22,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _hero(compact, space),
+                          if (compact) ...[
+                            const SizedBox(height: 18),
+                            _searchField(),
+                          ],
+                          SizedBox(height: compact ? 12 : 22),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Wrap(
+                                  runSpacing: 4,
+                                  children: [
+                                    _chip(
+                                      null,
+                                      'Все книги',
+                                      controller.books.length,
+                                    ),
+                                    for (final status in ReadingStatus.values)
+                                      _chip(
+                                        status,
+                                        status.label,
+                                        controller.count(status),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (columns > 1) ...[
+                                const SizedBox(width: 12),
+                                _viewButton(
+                                  false,
+                                  Icons.grid_view_rounded,
+                                  'Плитка',
+                                ),
+                                _viewButton(
+                                  true,
+                                  Icons.view_agenda_outlined,
+                                  'Список',
+                                ),
+                              ],
+                            ],
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                  if (visible.isEmpty)
+                    SliverToBoxAdapter(
+                      child: _EmptyState(
+                        title: controller.books.isEmpty
+                            ? 'Ваша история начинается здесь'
+                            : 'Книги не найдены',
+                        description: controller.books.isEmpty
+                            ? 'Добавьте первую книгу — название и автора.'
+                            : 'Попробуйте другой запрос или выберите все книги.',
+                        icon: controller.books.isEmpty
+                            ? Icons.auto_stories_outlined
+                            : Icons.search_rounded,
+                        action: controller.books.isEmpty
+                            ? 'Добавить первую книгу'
+                            : 'Сбросить фильтры',
+                        onAction: () {
+                          if (controller.books.isEmpty) {
+                            addBook();
+                          } else {
+                            search.clear();
+                            controller.clearFilters();
+                          }
+                        },
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(inset, 0, inset, 44),
+                      sliver: SliverGrid.builder(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: asList ? 1 : columns,
+                          mainAxisExtent: asList ? 190 : 386,
+                          mainAxisSpacing: asList ? 14 : 24,
+                          crossAxisSpacing: 22,
+                        ),
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final book = visible[index];
+                          return _BookCard(
+                            key: ValueKey(book.id),
+                            book: book,
+                            asList: asList,
+                            busy: controller.saving,
+                            onStatus: (s) => changeStatus(book, s),
+                            onDelete: () => deleteBook(book),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+
+  Widget _searchField() => TextField(
+    controller: search,
+    onChanged: controller.setSearch,
+    decoration: InputDecoration(
+      hintText: 'Название книги или автор',
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
+      prefixIcon: const Icon(Icons.search_rounded, size: 21),
+      suffixIcon: search.text.isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'Очистить поиск',
+              onPressed: () {
+                search.clear();
+                controller.setSearch('');
+              },
+              icon: const Icon(Icons.close, size: 18),
+            ),
+    ),
+  );
+
+  Widget _hero(bool compact, double space) {
+    final tiny = space < 480;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: ColoredBox(
+        color: const Color(0xffefe7d5),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              left: tiny ? space * .45 : space * .36,
+              child: const Lakeside(panorama: true),
+            ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: const [
+                      Color(0xffefe7d5),
+                      Color(0xffefe7d5),
+                      Color(0x00efe7d5),
                     ],
+                    stops: [0, tiny ? 0.45 : 0.41, tiny ? 0.93 : 0.7],
                   ),
-                  Text(
-                    book.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: ink,
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.all(compact ? 20 : 34),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: tiny ? space * .59 : space * .71,
+                    child: Text(
+                      'Моя книжная полка',
+                      style: serif(
+                        tiny
+                            ? 30
+                            : space < 820
+                            ? 33
+                            : 48,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    book.author,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: muted),
-                  ),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: busy || book.status == ReadingStatus.finished
-                        ? null
-                        : () => onStatus(
-                            book.status == ReadingStatus.planned
-                                ? ReadingStatus.reading
-                                : ReadingStatus.finished,
-                          ),
-                    icon: Icon(
-                      book.status == ReadingStatus.finished
-                          ? Icons.check_rounded
-                          : Icons.arrow_forward_rounded,
-                      size: 15,
+                  if (!compact) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Всего книг: ${controller.books.length}    ·    Сейчас читаю: ${controller.count(ReadingStatus.reading)}    ·    Прочитано: ${controller.count(ReadingStatus.finished)}',
+                      style: const TextStyle(
+                        color: Color(0xff5d584b),
+                        fontSize: 14,
+                      ),
                     ),
-                    label: Text(switch (book.status) {
-                      ReadingStatus.planned => 'Начать читать',
-                      ReadingStatus.reading => 'Отметить прочитанной',
-                      ReadingStatus.finished => 'Прочитано',
-                    }, style: const TextStyle(fontSize: 11)),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 0),
-                      alignment: Alignment.centerLeft,
-                    ),
+                  ],
+                  SizedBox(height: compact ? 18 : 26),
+                  FilledButton.icon(
+                    onPressed: controller.saving ? null : addBook,
+                    icon: const Icon(Icons.add, size: 20),
+                    label: const Text('Добавить книгу'),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _viewButton(bool list, IconData icon, String name) => IconButton(
+    tooltip: name,
+    isSelected: list == _list,
+    onPressed: () => setState(() => _list = list),
+    style: IconButton.styleFrom(
+      backgroundColor: list == _list
+          ? const Color(0xffe1e6d6)
+          : Colors.transparent,
+      foregroundColor: list == _list ? green : muted,
+    ),
+    icon: Icon(icon, size: 20),
+  );
+
+  Widget _chip(ReadingStatus? status, String label, int count) {
+    final selected = controller.filter == status;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text('$label  $count'),
+        selected: selected,
+        showCheckmark: false,
+        onSelected: (_) => controller.setFilter(status),
+        labelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: selected ? cream : ink,
+        ),
+        shape: const StadiumBorder(),
+        side: BorderSide(color: selected ? green : line),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
+        selectedColor: green,
+        backgroundColor: paper,
+      ),
+    );
+  }
+}
+
+class _BookCard extends StatelessWidget {
+  const _BookCard({
+    super.key,
+    required this.book,
+    required this.asList,
+    required this.busy,
+    required this.onDelete,
+    required this.onStatus,
+  });
+  final Book book;
+  final bool busy, asList;
+  final VoidCallback onDelete;
+  final ValueChanged<ReadingStatus> onStatus;
+  @override
+  Widget build(BuildContext context) {
+    final finished = book.status == ReadingStatus.finished;
+    final reading = book.status == ReadingStatus.reading;
+    final color = reading
+        ? clay
+        : finished
+        ? green
+        : muted;
+    final cover = ShelfCover(book: book, onStatus: busy ? null : onStatus);
+    final details = Expanded(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(asList ? 14 : 18, 4, 8, 7),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color,
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    book.status.label,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Действия: ${book.title}',
+                  enabled: !busy,
+                  icon: const Icon(
+                    Icons.more_horiz_rounded,
+                    size: 19,
+                    color: muted,
+                  ),
+                  onSelected: (value) {
+                    if (value == 'delete') {
+                      onDelete();
+                    } else {
+                      onStatus(ReadingStatus.values.byName(value));
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    ...ReadingStatus.values.map(
+                      (status) => PopupMenuItem(
+                        value: status.name,
+                        child: Text(status.label),
+                      ),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Удалить книгу'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(
+                book.title,
+                maxLines: asList ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: serif(asList ? 19 : 21),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              book.author,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, color: muted),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                alignment: Alignment.centerLeft,
+                disabledForegroundColor: muted,
+              ),
+              onPressed: busy || finished
+                  ? null
+                  : () => onStatus(
+                      reading ? ReadingStatus.finished : ReadingStatus.reading,
+                    ),
+              label: Text(
+                finished
+                    ? 'Прочитано'
+                    : reading
+                    ? 'Отметить прочитанной'
+                    : 'Начать читать',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              icon: Icon(
+                finished ? Icons.check_rounded : Icons.arrow_forward_rounded,
+                size: 16,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: cream,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: line),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: asList
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: (MediaQuery.sizeOf(context).width * .29).clamp(
+                    86.0,
+                    155.0,
+                  ),
+                  child: cover,
+                ),
+                details,
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(height: 222, child: cover),
+                details,
+              ],
+            ),
     );
   }
 }
@@ -871,6 +700,7 @@ class _AddBookDialogState extends State<_AddBookDialog> {
   Widget build(BuildContext context) => PopScope(
     canPop: !saving,
     child: AlertDialog(
+      scrollable: true,
       title: const Text('Новая история на полке'),
       content: SizedBox(
         width: 420,
